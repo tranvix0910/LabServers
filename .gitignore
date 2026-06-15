@@ -1,0 +1,9 @@
+# Vagrant
+.vagrant/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs (optional - bỏ comment nếu không muốn track)
+# *.log
