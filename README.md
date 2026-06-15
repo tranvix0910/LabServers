@@ -1,27 +1,37 @@
 # Kubernetes On-Premise Lab with Vagrant
 
-Automated provisioning of a Kubernetes v1.30 cluster (1 Master + 2 Workers) on local VirtualBox VMs using Vagrant and kubeadm.
+Automated provisioning of a **full lab infrastructure** (1 HAProxy + 1 K8s Master + 2 Workers + 2 Utility servers) on local VMware VMs using Vagrant and kubeadm.
+
+> ⚠️ **This repo is Phase 1 — Infrastructure.** Once the cluster is running, proceed to the
+> [**Observability**](https://github.com/tranvix0910/Observability) repo to install Prometheus, Grafana, Alertmanager and deploy WineApp.
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                  Private Network 192.168.81.0/24        │
-│                                                         │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
-│  │  k8s-master  │  │ k8s-worker1  │  │ k8s-worker2  │  │
-│  │  .101        │  │  .102        │  │  .103        │  │
-│  │  4GB / 2CPU  │  │  4GB / 2CPU  │  │  4GB / 2CPU  │  │
-│  │  control-    │  │  worker      │  │  worker      │  │
-│  │  plane       │  │              │  │              │  │
-│  └──────────────┘  └──────────────┘  └──────────────┘  │
-│                                                         │
-│  ┌──────────────┐  ┌──────────────┐                    │
-│  │  dev-server  │  │deploy-server │                    │
-│  │  .104        │  │  .105        │                    │
-│  │  2GB / 1CPU  │  │  2GB / 1CPU  │                    │
-│  └──────────────┘  └──────────────┘                    │
-└─────────────────────────────────────────────────────────┘
+                    ┌─────────────────────────────────────────────────────────┐
+       macOS Host   │          Private Network 192.168.81.0/24                │
+       /etc/hosts   │                                                         │
+          │         │  ┌──────────────┐                                       │
+          └────────►│  │   ha-proxy   │  ← Entry point (Port 80/443/8404)     │
+                    │  │    .100      │                                       │
+                    │  │  1GB / 1CPU  │                                       │
+                    │  └──────┬───────┘                                       │
+                    │         │ Round-robin                                   │
+                    │         ▼                                               │
+                    │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
+                    │  │  k8s-master  │  │ k8s-worker1  │  │ k8s-worker2  │  │
+                    │  │    .101      │  │    .102      │  │    .103      │  │
+                    │  │  4GB / 2CPU  │  │  4GB / 2CPU  │  │  4GB / 2CPU  │  │
+                    │  │  control-    │  │    worker    │  │    worker    │  │
+                    │  │  plane       │  │              │  │              │  │
+                    │  └──────────────┘  └──────────────┘  └──────────────┘  │
+                    │                                                         │
+                    │  ┌──────────────┐  ┌──────────────┐                    │
+                    │  │  dev-server  │  │deploy-server │                    │
+                    │  │    .104      │  │    .105      │                    │
+                    │  │  2GB / 1CPU  │  │  2GB / 1CPU  │                    │
+                    │  └──────────────┘  └──────────────┘                    │
+                    └─────────────────────────────────────────────────────────┘
 ```
 
 ## Prerequisites
@@ -59,13 +69,14 @@ LabServers/
 
 ## VM Inventory
 
-| Name           | IP Address      | RAM   | CPUs | Role          |
-|----------------|-----------------|-------|------|---------------|
-| k8s-master     | 192.168.81.101  | 4 GB  | 2    | Control Plane |
-| k8s-worker1    | 192.168.81.102  | 4 GB  | 2    | Worker        |
-| k8s-worker2    | 192.168.81.103  | 4 GB  | 2    | Worker        |
-| dev-server     | 192.168.81.104  | 2 GB  | 1    | Development   |
-| deploy-server  | 192.168.81.105  | 2 GB  | 1    | Deployment    |
+| Name           | IP Address      | RAM   | CPUs | Role                          |
+|----------------|-----------------|-------|------|-------------------------------|
+| ha-proxy       | 192.168.81.100  | 1 GB  | 1    | Load Balancer (HAProxy)       |
+| k8s-master     | 192.168.81.101  | 4 GB  | 2    | Control Plane                 |
+| k8s-worker1    | 192.168.81.102  | 4 GB  | 2    | Worker                        |
+| k8s-worker2    | 192.168.81.103  | 4 GB  | 2    | Worker                        |
+| dev-server     | 192.168.81.104  | 2 GB  | 1    | Development                   |
+| deploy-server  | 192.168.81.105  | 2 GB  | 1    | CI/CD Deployment              |
 
 ## Provisioning Details
 
@@ -204,6 +215,23 @@ Here are some essential Vagrant commands to manage your virtual machines. Run th
 *   **Delete all VMs**: `vagrant destroy -f`
 *   **Check status**: `vagrant status`
 *   **SSH into a VM**: `vagrant ssh <vm_name>` (e.g., `vagrant ssh k8s-master`)
+
+## Next Steps — Observability Layer
+
+Sau khi cluster đã hoạt động (`kubectl get nodes` hiện `Ready`), chuyển sang repo **Observability** để:
+
+| Bước | Nội dung | IP liên quan |
+|------|----------|--------------|
+| 1 | Cài HAProxy trên VM `ha-proxy` | `192.168.81.100` |
+| 2 | Cấu hình `/etc/hosts` trên macOS | trỏ về `.100` |
+| 3 | Cài Ingress Nginx + Cert-Manager + Rancher | `.101/.102/.103` |
+| 4 | Cài kube-prometheus-stack | namespace `monitoring` |
+| 5 | Deploy WineApp + ServiceMonitor | namespace `wineapp` |
+| 6 | Cấu hình Alertmanager → Telegram | - |
+
+👉 **[Observability Repository](https://github.com/tranvix0910/Observability)** — Prometheus · Grafana · Alertmanager · WineApp (Google SRE)
+
+---
 
 ## License
 
